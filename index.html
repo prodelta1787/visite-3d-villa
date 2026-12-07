@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visite 3D 2ème étage</title>
+<meta name="claude:search" content="Visite 3D interactive d'un petit étage de villa : un hall le long d'un escalier et une dépendance avec kitchenette. On marche dedans au joystick, on regarde en glissant le doigt, ou on lance une visite guidée et une vue de dessus. Sol en marbre beige posé en quinconce comme un parquet, placards bas avec dessus en marbre, baies vitrées. Maquette 3D, simulation de pose de carrelage.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
+<style>
+/* VOICE: calm site visit, the architect walking you through the floor
+   IDEA: a scale model you can step into
+   PICTURE: the full-screen 3D floor itself, nothing in front of it but small glass controls
+   COLOUR and TYPE: stone beige scene, anthracite glass panels, warm white text; Inter
+   LAYOUT: canvas fills the screen; title chip top left, notes top right, joystick bottom left, view buttons along the bottom */
+:root{color-scheme:light dark;--glass:rgba(28,27,25,.74);--ink:#f6f2ea;--mute:#cfc7b8;--accent:#e0b878}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#cfe0ec;font:15px/1.45 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.chip{position:fixed;left:12px;top:12px;max-width:min(78vw,420px);background:var(--glass);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-radius:14px;padding:10px 14px}
+.chip h1{margin:0;font-size:17px;line-height:1.2;font-weight:700}
+.chip p{margin:3px 0 0;font-size:13px;color:var(--mute)}
+#hint{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--glass);padding:10px 16px;border-radius:12px;font-size:14px;pointer-events:none;transition:opacity .6s;text-align:center}
+#hint.off{opacity:0}
+#loading{position:fixed;inset:0;display:grid;place-items:center;background:#e9e4da;color:#3b3732;font-weight:600;font-size:16px;z-index:5}
+#loading.off{display:none}
+</style>
+<div id="loading"><div>Chargement de la visite 3D… <span id="pct">0 %</span></div></div>
+<canvas id="c"></canvas>
+<div class="chip">
+  <h1>2ème étage · visite 3D</h1>
+  <p id="sub">Marbre Beige Impérial 60×15 en quinconce · placards bas avec dessus en marbre</p>
+</div>
+<div id="hint">Glissez pour regarder · joystick pour marcher</div>
+
+<style>
+.notes{position:fixed;right:12px;top:12px;max-width:min(86vw,360px);background:var(--glass);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-radius:14px;padding:0 14px;font-size:13px;color:var(--mute)}
+.notes summary{cursor:pointer;color:var(--ink);font-weight:600;padding:10px 0;list-style:none;min-height:40px}
+.notes summary::-webkit-details-marker{display:none}
+.notes ul{margin:0 0 12px;padding-left:18px}
+.notes li{margin:3px 0}
+@media(max-width:600px){.notes{top:auto;bottom:178px;right:12px}.chip{max-width:calc(100vw - 24px)}}
+</style>
+<details class="notes">
+  <summary>Hypothèses ⓘ</summary>
+  <ul>
+    <li>Dimensions prises sur le plan N°03 du dossier d'exécution (25 février 2026).</li>
+    <li>Sol : planches de 60 cm dans la longueur du hall, décalage 1/3 (20 cm), première rangée contre le mur des fenêtres. Taille 60×15 selon la facture, 60×20 en option.</li>
+    <li>Placards le long de l'escalier : 6 portes de 90 cm, hauteur 90 cm, dessus en marbre 3 cm. Pas de marbre au sol sous les placards.</li>
+    <li>Kitchenette 3,10 m + colonne 60 cm, meubles hauts, faux plafond à 2,20 m au-dessus.</li>
+    <li>Baies 2-3-4 vitrées du sol au plafond, porte 1 coulissante : hauteurs à confirmer.</li>
+    <li>Couleurs des meubles, de l'escalier et des menuiseries : provisoires.</li>
+  </ul>
+</details>
+
+<style>
+#joy{position:fixed;left:18px;bottom:86px;width:118px;height:118px;border-radius:50%;background:rgba(28,27,25,.42);border:1.5px solid rgba(255,255,255,.35);touch-action:none}
+#knob{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px 0 0 -25px;border-radius:50%;background:rgba(246,242,234,.88);box-shadow:0 2px 8px rgba(0,0,0,.3)}
+#joy.off{display:none}
+.bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;padding:12px;overflow-x:auto;scrollbar-width:none}
+.bar::-webkit-scrollbar{display:none}
+.bar button{flex:none;min-height:44px;padding:0 15px;border-radius:22px;border:1px solid rgba(255,255,255,.18);background:var(--glass);color:var(--ink);font:600 14px Inter,system-ui,sans-serif;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);cursor:pointer}
+.bar button[aria-pressed=true]{background:var(--accent);color:#2a2116;border-color:transparent}
+.bar button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sep{flex:none;width:1px;background:rgba(255,255,255,.25);margin:6px 2px}
+</style>
+<div id="joy" aria-label="Joystick de déplacement"><div id="knob"></div></div>
+<nav class="bar" aria-label="Vues">
+  <button id="bTour" type="button" aria-pressed="false">▶ Visite guidée</button>
+  <button id="bHall" type="button">Hall</button>
+  <button id="bDep" type="button">Dépendance</button>
+  <button id="bTop" type="button" aria-pressed="false">Vue de dessus</button>
+  <span class="sep"></span>
+  <button id="b15" type="button" aria-pressed="true">60×15</button>
+  <button id="b20" type="button" aria-pressed="false">60×20</button>
+  <span class="sep"></span>
+  <button id="bWhite" type="button" aria-pressed="true">Meubles blancs</button>
+  <button id="bOak" type="button" aria-pressed="false">Meubles chêne</button>
+</nav>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+{
+const $ = id => document.getElementById(id);
+const canvas = $('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.82;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xcfe0ec);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 200);
+camera.rotation.order = 'YXZ';
+
+// ---------- textures ----------
+const manager = new THREE.LoadingManager();
+manager.onProgress = (u, l, t) => { $('pct').textContent = Math.round(l / t * 100) + ' %'; };
+manager.onLoad = () => $('loading').classList.add('off');
+manager.onError = () => $('loading').classList.add('off');
+const loader = new THREE.TextureLoader(manager);
+const aniso = renderer.capabilities.getMaxAnisotropy();
+const tex = url => { const t = loader.load(url); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; return t; };
+const floorTex = { 15: tex('floor15.jpg'), 20: tex('floor20.jpg') };
+const marbleTex = tex('marble.jpg');
+
+function woodTexture() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 512;
+  const g = c.getContext('2d');
+  g.fillStyle = '#c7a47b'; g.fillRect(0, 0, 256, 512);
+  for (let i = 0; i < 150; i++) {
+    const x = Math.random() * 256;
+    g.strokeStyle = `rgba(${110 + Math.random() * 40 | 0},${72 + Math.random() * 30 | 0},${44 + Math.random() * 20 | 0},${0.06 + Math.random() * 0.12})`;
+    g.lineWidth = 0.5 + Math.random() * 2;
+    g.beginPath(); g.moveTo(x, 0);
+    for (let y = 0; y <= 512; y += 32) g.lineTo(x + Math.sin(y / 90 + i) * 3, y);
+    g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const woodTex = woodTexture();
+
+// ---------- materials ----------
+const std = o => new THREE.MeshStandardMaterial(o);
+const M = {
+  floor: std({ map: floorTex[15], roughness: 0.24, envMapIntensity: 0.3 }),
+  wall: std({ color: 0xece7de, roughness: 0.92, envMapIntensity: 0.6 }),
+  ceil: std({ color: 0xf7f6f2, roughness: 0.95, emissive: 0x3a3834 }),
+  slab: std({ color: 0xbcb6ad, roughness: 0.95 }),
+  stair: std({ color: 0xd9d3c8, roughness: 0.55 }),
+  marble: std({ map: marbleTex, roughness: 0.18, envMapIntensity: 0.7 }),
+  front: std({ color: 0xeeece7, roughness: 0.5 }),
+  carcass: std({ color: 0xe2dfd8, roughness: 0.7 }),
+  plinth: std({ color: 0x55524e, roughness: 0.8 }),
+  worktop: std({ color: 0xefede8, roughness: 0.3 }),
+  steel: std({ color: 0xc2c6ca, roughness: 0.25, metalness: 0.85 }),
+  black: std({ color: 0x111111, roughness: 0.12 }),
+  frame: std({ color: 0x3a3d40, roughness: 0.45, metalness: 0.3 }),
+  glass: std({ color: 0xd8ecf4, roughness: 0.05, transparent: true, opacity: 0.16, depthWrite: false }),
+  terrace: std({ color: 0xcfc9bf, roughness: 0.9 }),
+  door: std({ color: 0xdcd8d0, roughness: 0.55 }),
+  led: new THREE.MeshBasicMaterial({ color: 0xfff1d6 })
+};
+
+// ---------- geometry helpers (metres; x = plan x, z = plan y, y up; floor = 0) ----------
+const world = new THREE.Group(); scene.add(world);
+const ceiling = new THREE.Group(); scene.add(ceiling);
+function box(x0, x1, y0, y1, z0, z1, mat, parent = world, cast = true) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), mat);
+  m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  m.castShadow = cast; m.receiveShadow = true; parent.add(m); return m;
+}
+const FW = 10.40, FD = 2.95;   // floor texture covers x 0..10.40, z 0..2.95
+function floorRect(x0, x1, z0, z1) {
+  const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0); g.rotateX(-Math.PI / 2);
+  const p = g.attributes.position, uv = g.attributes.uv, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) + cx) / FW, 1 - (p.getZ(i) + cz) / FD);
+  const m = new THREE.Mesh(g, M.floor); m.position.set(cx, 0, cz); m.receiveShadow = true; world.add(m);
+}
+function glassPlane(w, h, x, y, z, rotY = 0) {
+  const g = new THREE.Mesh(new THREE.PlaneGeometry(w, h), M.glass);
+  g.position.set(x, y, z); g.rotation.y = rotY; world.add(g);
+}
+function glazeZ(x0, x1, y0, y1, zc, mull = 0) {   // glazing in a wall running along x
+  const t = 0.05, d = 0.06, a = zc - d / 2, b = zc + d / 2;
+  box(x0, x1, y0, y0 + t, a, b, M.frame); box(x0, x1, y1 - t, y1, a, b, M.frame);
+  box(x0, x0 + t, y0, y1, a, b, M.frame); box(x1 - t, x1, y0, y1, a, b, M.frame);
+  for (let i = 1; i <= mull; i++) { const xm = x0 + (x1 - x0) * i / (mull + 1); box(xm - t / 2, xm + t / 2, y0, y1, a, b, M.frame); }
+  glassPlane(x1 - x0, y1 - y0, (x0 + x1) / 2, (y0 + y1) / 2, zc);
+}
+function glazeX(z0, z1, y0, y1, xc) {             // glazing in a wall running along z
+  const t = 0.05, d = 0.06, a = xc - d / 2, b = xc + d / 2;
+  box(a, b, y0, y0 + t, z0, z1, M.frame); box(a, b, y1 - t, y1, z0, z1, M.frame);
+  box(a, b, y0, y1, z0, z0 + t, M.frame); box(a, b, y0, y1, z1 - t, z1, M.frame);
+  glassPlane(z1 - z0, y1 - y0, xc, (y0 + y1) / 2, (z0 + z1) / 2, Math.PI / 2);
+}
+
+const H = 2.50, B = -3.2;
+
+// floor (marble) — dépendance, doorway, hall, stair landing
+floorRect(0, 3.70, 0, 2.95);
+floorRect(3.70, 3.80, 1.94, 2.70);
+floorRect(3.80, 10.40, 1.75, 2.95);
+floorRect(9.20, 10.40, 1.20, 1.75);
+box(3.80, 10.40, -0.30, -0.003, 1.20, 2.95, M.slab);            // slab edge seen from the stairwell
+box(3.80, 9.20, -0.005, 0.002, 1.30, 1.75, M.slab, world, false); // concrete under the cupboards
+
+// walls
+box(-0.45, 3.80, B, H, -0.25, 0, M.wall);                     // north, dépendance
+box(3.80, 10.75, B, H, -0.45, 0, M.wall);                     // north, hall/stair
+box(-0.45, 0, B, H, -0.25, 1.30, M.wall); box(-0.45, 0, B, H, 1.65, 3.30, M.wall);   // west
+box(-0.45, 0, B, 0.9, 1.30, 1.65, M.wall); box(-0.45, 0, 2.2, H, 1.30, 1.65, M.wall);
+glazeX(1.30, 1.65, 0.9, 2.2, -0.2);
+box(10.40, 10.75, B, H, -0.45, 0.32, M.wall);                 // east
+box(10.40, 10.75, B, 0.9, 0.32, 0.91, M.wall); box(10.40, 10.75, 2.2, H, 0.32, 0.91, M.wall);
+glazeX(0.32, 0.91, 0.9, 2.2, 10.58);
+box(10.40, 10.75, B, H, 0.91, 1.94, M.wall);
+box(10.40, 10.75, B, 0, 1.94, 2.70, M.wall); box(10.40, 10.75, 2.15, H, 1.94, 2.70, M.wall);
+box(10.40, 10.75, B, H, 2.70, 3.30, M.wall);
+box(10.50, 10.56, 0.02, 2.14, 1.97, 2.67, M.door);           // terrace door, closed
+box(10.47, 10.50, 1.02, 1.05, 2.50, 2.62, M.steel);
+box(10.40, 10.80, 0, 0.02, 1.94, 2.70, M.marble);             // its threshold
+[[-0.45, 0.95], [2.75, 4.25], [5.15, 6.05], [6.95, 7.85], [8.75, 10.75]]
+  .forEach(([a, b]) => box(a, b, B, H, 2.95, 3.30, M.wall));  // south piers
+[[0.95, 2.75], [4.25, 5.15], [6.05, 6.95], [7.85, 8.75]]
+  .forEach(([a, b]) => { box(a, b, B, 0, 2.95, 3.30, M.wall); box(a, b, 0, 0.025, 2.95, 3.36, M.marble); });
+glazeZ(0.95, 1.90, 0.025, H, 3.08); glazeZ(1.80, 2.75, 0.025, H, 3.17);   // opening 1: sliding door
+glazeZ(4.25, 5.15, 0.025, H, 3.12); glazeZ(6.05, 6.95, 0.025, H, 3.12); glazeZ(7.85, 8.75, 0.025, H, 3.12);
+// partition with door, and service shaft
+box(3.70, 3.80, B, H, 0, 1.94, M.wall); box(3.70, 3.80, B, H, 2.70, 2.95, M.wall);
+box(3.70, 3.80, 2.15, H, 1.94, 2.70, M.wall); box(3.70, 3.80, B, 0, 1.94, 2.70, M.wall);
+box(3.19, 3.80, B, H, 1.21, 1.75, M.wall);
+
+// ceiling (hidden in the top view)
+box(-0.45, 10.75, H, H + 0.06, -0.45, 3.30, M.ceil, ceiling);
+box(0, 3.70, 2.20, H, 0, 0.60, M.ceil, ceiling);              // lower ceiling over the kitchenette
+
+// stair: step 25 landing, steps 26-40, step 41
+box(3.80, 4.98, B, -2.89, 0, 1.20, M.stair);
+for (let i = 0; i < 15; i++) { const x = 4.98 + 0.28 * i; box(x, x + 0.28, B, -2.72 + 0.17 * i, 0, 1.20, M.stair); }
+box(9.18, 10.40, B, -0.17, 0, 1.20, M.stair);
+
+// cupboards along the stair: 6 doors of 90 cm, marble top
+const fronts = [];
+box(3.80, 9.20, B, 0.90, 1.20, 1.30, M.wall);                 // 10 cm guard wall
+box(3.80, 9.20, 0, 0.08, 1.30, 1.69, M.plinth);
+box(3.80, 9.20, 0.08, 0.90, 1.30, 1.72, M.carcass);
+for (let i = 0; i < 6; i++) { const x = 3.80 + 0.90 * i; fronts.push(box(x + 0.003, x + 0.897, 0.085, 0.897, 1.72, 1.75, M.front)); }
+box(3.80, 9.22, 0.90, 0.93, 1.20, 1.77, M.marble);
+
+// kitchenette
+box(0, 3.10, 0, 0.10, 0, 0.55, M.plinth);
+box(0, 3.10, 0.10, 0.88, 0, 0.56, M.carcass);
+for (let i = 0; i < 5; i++) { const x = 0.62 * i; fronts.push(box(x + 0.003, x + 0.617, 0.105, 0.875, 0.56, 0.58, M.front)); }
+box(0, 3.10, 0.88, 0.92, 0, 0.62, M.worktop);
+box(1.00, 1.70, 0.905, 0.922, 0.10, 0.50, M.steel);           // sink
+box(1.33, 1.37, 0.92, 1.22, 0.05, 0.09, M.steel);              // tap
+box(1.33, 1.37, 1.18, 1.22, 0.05, 0.25, M.steel);
+box(0.12, 0.62, 0.92, 0.927, 0.07, 0.53, M.black);             // hob
+box(0, 3.10, 1.50, 2.20, 0, 0.35, M.carcass);                  // wall units
+for (let i = 0; i < 5; i++) { const x = 0.62 * i; fronts.push(box(x + 0.003, x + 0.617, 1.503, 2.197, 0.35, 0.37, M.front)); }
+box(0.02, 3.08, 1.485, 1.497, 0.24, 0.33, M.led, world, false);  // LED strip
+box(3.10, 3.70, 0, 2.20, 0, 0.58, M.carcass);                  // tall unit
+fronts.push(box(3.103, 3.697, 0.10, 2.197, 0.58, 0.60, M.front));
+
+// outside terrace (kept out of the stairwell)
+box(-8, 18, -0.16, -0.10, 3.30, 16, M.terrace);
+box(10.75, 18, -0.16, -0.10, -4, 3.30, M.terrace);
+box(-8, -0.45, -0.16, -0.10, -4, 3.30, M.terrace);
+box(-0.45, 10.75, -0.16, -0.10, -4, -0.45, M.terrace);
+box(-8, 18, -0.10, 1.0, 15.8, 16, M.wall);                     // far parapet
+
+// ---------- lights ----------
+scene.add(new THREE.HemisphereLight(0xfff8ee, 0xe6ddcf, 0.45));
+const sun = new THREE.DirectionalLight(0xfff0d8, 2.4);
+sun.position.set(1.5, 7.5, 14); sun.target.position.set(5, 0, 2);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 1, far: 40 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
+scene.add(sun, sun.target);
+[[1.8, 1.6], [5.0, 2.35], [8.0, 2.35]].forEach(([x, z]) => {
+  const l = new THREE.PointLight(0xffe9c9, 1.1, 0, 2); l.position.set(x, 1.9, z); scene.add(l);
+});
+
+// ---------- walking ----------
+const EYE = 1.6;
+const ALLOW = [[0.25, 3.45, 0.85, 2.70], [3.40, 4.10, 2.12, 2.52], [4.05, 10.15, 2.00, 2.70], [9.45, 10.15, 1.40, 2.70]];
+const BLOCK = [[2.95, 3.80, 0.96, 2.00]];
+const inR = (r, x, z) => x >= r[0] && x <= r[1] && z >= r[2] && z <= r[3];
+const ok = (x, z) => ALLOW.some(r => inR(r, x, z)) && !BLOCK.some(r => inR(r, x, z));
+const S = { x: 10.0, z: 1.55, yaw: Math.PI / 2 + 0.25, pitch: -0.15, top: false, tour: null };
+function move(dx, dz) {
+  if (ok(S.x + dx, S.z + dz)) { S.x += dx; S.z += dz; }
+  else if (ok(S.x + dx, S.z)) S.x += dx;
+  else if (ok(S.x, S.z + dz)) S.z += dz;
+}
+
+// guided tour keyframes: t (s), x, z, yaw, pitch
+const PI = Math.PI;
+const TOUR = [
+  [0, 10.0, 1.55, PI / 2 + 0.25, -0.15], [3, 9.6, 2.35, PI / 2, -0.18], [7, 7.2, 2.35, PI / 2 - 0.55, -0.3],
+  [10, 5.6, 2.4, PI / 2 - 0.1, -0.2], [13, 4.3, 2.32, PI / 2, -0.12], [15.5, 3.1, 2.32, PI / 2 - 0.2, -0.12],
+  [18.5, 2.4, 2.05, 0.35, -0.22], [22, 1.85, 1.25, PI, -0.08], [26, 1.4, 2.1, 1.5 * PI, -0.08]
+];
+const smooth = u => u * u * (3 - 2 * u);
+function tourAt(t) {
+  let i = 0; while (i < TOUR.length - 2 && t > TOUR[i + 1][0]) i++;
+  const a = TOUR[i], b = TOUR[i + 1], u = Math.min(1, Math.max(0, (t - a[0]) / (b[0] - a[0]))), s = smooth(u);
+  S.x = a[1] + (b[1] - a[1]) * u; S.z = a[2] + (b[2] - a[2]) * u;
+  S.yaw = a[3] + (b[3] - a[3]) * s; S.pitch = a[4] + (b[4] - a[4]) * s;
+  return t >= TOUR[TOUR.length - 1][0];
+}
+
+// ---------- UI ----------
+const press = (el, on) => el.setAttribute('aria-pressed', on ? 'true' : 'false');
+const hint = $('hint');
+let hinted = false;
+const firstUse = () => { if (!hinted) { hinted = true; hint.classList.add('off'); } };
+setTimeout(firstUse, 6000);
+function stopTour() { if (S.tour) { S.tour = null; press($('bTour'), false); $('bTour').textContent = '▶ Visite guidée'; } }
+function setTop(on) {
+  S.top = on; press($('bTop'), on); ceiling.visible = !on;
+  $('joy').classList.toggle('off', on);
+  camera.fov = on ? 50 : walkFov(); camera.updateProjectionMatrix();
+}
+function goTo(x, z, yaw, pitch) { stopTour(); setTop(false); S.x = x; S.z = z; S.yaw = yaw; S.pitch = pitch; }
+$('bHall').onclick = () => goTo(9.9, 2.2, PI / 2 + 0.1, -0.15);
+$('bDep').onclick = () => goTo(3.3, 2.6, PI / 4, -0.2);
+$('bTop').onclick = () => { stopTour(); setTop(!S.top); };
+$('bTour').onclick = () => {
+  firstUse();
+  if (S.tour) { stopTour(); return; }
+  setTop(false); S.tour = { t0: performance.now() };
+  press($('bTour'), true); $('bTour').textContent = '■ Arrêter la visite';
+};
+function setFloor(w) {
+  M.floor.map = floorTex[w]; M.floor.needsUpdate = true;
+  press($('b15'), w === 15); press($('b20'), w === 20);
+  $('sub').textContent = `Marbre Beige Impérial 60×${w} en quinconce · placards bas avec dessus en marbre`;
+}
+$('b15').onclick = () => setFloor(15);
+$('b20').onclick = () => setFloor(20);
+function setFinish(oak) {
+  M.front.map = oak ? woodTex : null; M.front.color.set(oak ? 0xffffff : 0xeeece7); M.front.needsUpdate = true;
+  press($('bWhite'), !oak); press($('bOak'), oak);
+}
+$('bWhite').onclick = () => setFinish(false);
+$('bOak').onclick = () => setFinish(true);
+
+// look by dragging the scene
+let drag = null;
+canvas.addEventListener('pointerdown', e => { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); firstUse(); });
+canvas.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id || S.top) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
+  if (Math.abs(dx) + Math.abs(dy) > 0) stopTour();
+  S.yaw += dx * 0.0045; S.pitch = Math.max(-1.2, Math.min(1.0, S.pitch + dy * 0.0045));
+});
+const endDrag = e => { if (drag && e.pointerId === drag.id) drag = null; };
+canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
+
+// joystick
+const joy = $('joy'), knob = $('knob');
+const J = { x: 0, y: 0, id: null };
+function joySet(e) {
+  const r = joy.getBoundingClientRect(), R = r.width / 2;
+  let dx = e.clientX - (r.left + R), dy = e.clientY - (r.top + R);
+  const d = Math.hypot(dx, dy), max = R - 10;
+  if (d > max) { dx *= max / d; dy *= max / d; }
+  J.x = dx / max; J.y = dy / max; knob.style.transform = `translate(${dx}px,${dy}px)`;
+}
+joy.addEventListener('pointerdown', e => { J.id = e.pointerId; joy.setPointerCapture(e.pointerId); joySet(e); stopTour(); firstUse(); });
+joy.addEventListener('pointermove', e => { if (e.pointerId === J.id) joySet(e); });
+const joyEnd = e => { if (e.pointerId === J.id) { J.id = null; J.x = J.y = 0; knob.style.transform = ''; } };
+joy.addEventListener('pointerup', joyEnd); joy.addEventListener('pointercancel', joyEnd);
+
+// keyboard
+const keys = new Set();
+addEventListener('keydown', e => { keys.add(e.key.toLowerCase()); if (e.key.startsWith('Arrow')) e.preventDefault(); });
+addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+
+// ---------- loop ----------
+function walkFov() { return camera.aspect < 1 ? 85 : 70; }
+function resize() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = S.top ? 50 : walkFov(); camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+const clock = new THREE.Clock();
+const fwd = new THREE.Vector3(), right = new THREE.Vector3();
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (S.tour) { if (tourAt((performance.now() - S.tour.t0) / 1000)) stopTour(); }
+  else if (!S.top) {
+    let f = -J.y, s = J.x;
+    if (keys.has('w') || keys.has('z') || keys.has('arrowup')) f += 1;
+    if (keys.has('s') || keys.has('arrowdown')) f -= 1;
+    if (keys.has('a') || keys.has('q')) s -= 1;
+    if (keys.has('d')) s += 1;
+    if (keys.has('arrowleft')) S.yaw += 1.6 * dt;
+    if (keys.has('arrowright')) S.yaw -= 1.6 * dt;
+    if (f || s) {
+      const sp = 1.3 * dt;
+      fwd.set(-Math.sin(S.yaw), 0, -Math.cos(S.yaw)); right.set(Math.cos(S.yaw), 0, -Math.sin(S.yaw));
+      move((fwd.x * f + right.x * s) * sp, (fwd.z * f + right.z * s) * sp);
+    }
+  }
+  if (S.top) {
+    const portrait = camera.aspect < 1, span = 11.6;
+    const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const h = portrait ? span / (2 * t) : Math.max(span / (2 * t * camera.aspect), 4.2 / (2 * t));
+    camera.up.set(portrait ? -1 : 0, 0, portrait ? 0 : -1);
+    camera.position.set(5.15, h + 0.5, 1.45); camera.lookAt(5.15, 0, 1.45);
+  } else {
+    camera.up.set(0, 1, 0);
+    camera.position.set(S.x, EYE, S.z); camera.rotation.set(S.pitch, S.yaw, 0, 'YXZ');
+  }
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+window.__ready = true;
+}
+</script>
+</body>
+</html>
